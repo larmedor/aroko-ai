@@ -158,13 +158,13 @@ export default function SignupPage() {
             />
             <span className="text-muted-foreground">
               I agree to the{' '}
-              <a href="#" className="text-foreground hover:underline">
+              <Link href="/terms" className="text-foreground hover:underline">
                 Terms of Service
-              </a>{' '}
+              </Link>{' '}
               and{' '}
-              <a href="#" className="text-foreground hover:underline">
+              <Link href="/privacy" className="text-foreground hover:underline">
                 Privacy Policy
-              </a>
+              </Link>
             </span>
           </label>
 

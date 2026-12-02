@@ -34,19 +34,42 @@ export default function ExportsPage() {
     }
   }, [authLoading, user, router])
 
-  // Load local export records from sessionStorage (client-side export tracking)
+  // Load persisted export records from Supabase.
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const stored = sessionStorage.getItem('exportRecords')
-      if (stored) {
-        try {
-          setExports(JSON.parse(stored))
-        } catch {
-          // ignore parse errors
-        }
+    if (!user) return
+
+    let active = true
+    const loadExports = async () => {
+      const supabase = (await import('@/lib/supabase/client')).getSupabaseClient()
+      const { data, error } = await supabase
+        .from('exports')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+
+      if (error) {
+        console.error('Failed to load exports:', error)
+        return
+      }
+
+      if (active) {
+        setExports(
+          (data || []).map((item) => ({
+            id: item.id,
+            format: item.export_format,
+            size: item.file_size_bytes ? `${item.file_size_bytes} bytes` : '',
+            createdAt: item.created_at,
+            projectId: '',
+          }))
+        )
       }
     }
-  }, [])
+
+    void loadExports()
+    return () => {
+      active = false
+    }
+  }, [user])
 
   const formatIcon: Record<string, string> = {
     pdf: '📄',

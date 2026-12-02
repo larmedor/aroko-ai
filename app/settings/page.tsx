@@ -21,7 +21,13 @@ import {
   useUserProfile,
 } from '@/lib/auth/auth-hooks'
 
-const NOTIFICATION_ITEMS: { key: string; title: string; description: string }[] = [
+type NotificationKey =
+  | 'generation_complete'
+  | 'weekly_summary'
+  | 'new_features'
+  | 'marketing_emails'
+
+const NOTIFICATION_ITEMS: { key: NotificationKey; title: string; description: string }[] = [
   {
     key: 'generation_complete',
     title: 'Generation Complete',
@@ -69,14 +75,8 @@ export default function SettingsPage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
 
-  useEffect(() => {
-    if (profile) {
-      setFullName(profile.full_name || '')
-    }
-  }, [profile])
-
   const displayEmail = user?.email || ''
-  const initials = (fullName || displayEmail || 'U')
+  const initials = (fullName || profile?.full_name || displayEmail || 'U')
     .split(' ')
     .map((part) => part[0])
     .join('')
@@ -94,7 +94,7 @@ export default function SettingsPage() {
     try {
       await updateProfile.mutateAsync({
         userId: user.id,
-        updates: { full_name: fullName },
+        updates: { full_name: fullName || profile?.full_name || '' },
       })
       toast.success('Profile updated')
     } catch (error) {
@@ -115,7 +115,7 @@ export default function SettingsPage() {
     }
   }
 
-  const handleToggleNotification = async (key: string, value: boolean) => {
+  const handleToggleNotification = async (key: NotificationKey, value: boolean) => {
     if (!user || !profile) return
     try {
       await updateProfile.mutateAsync({
@@ -325,7 +325,10 @@ export default function SettingsPage() {
                       {/* Full Name */}
                       <div>
                         <label className="block text-sm font-medium mb-2">Full Name</label>
-                        <Input value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                        <Input
+                          value={fullName || profile?.full_name || ''}
+                          onChange={(e) => setFullName(e.target.value)}
+                        />
                       </div>
 
                       {/* Email */}
@@ -435,9 +438,6 @@ export default function SettingsPage() {
                         <p className="text-sm text-muted-foreground mb-4">
                           Add an extra layer of security to your account
                         </p>
-                        <Button variant="outline" disabled>
-                          Coming soon
-                        </Button>
                       </div>
 
                       {/* Sessions */}

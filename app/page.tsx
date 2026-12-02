@@ -184,7 +184,7 @@ export default function LandingPage() {
               {
                 icon: Download,
                 title: 'Export Toolkit',
-                description: 'Download in PDF, DOCX, Markdown, or Text format',
+                description: 'Download in PDF, Markdown, JSON, or Text format',
               },
             ].map((feature, i) => (
               <motion.div
@@ -277,7 +277,7 @@ export default function LandingPage() {
                 viewport={{ once: true }}
                 className="bg-card border border-border rounded-xl p-8 text-left"
               >
-                <p className="text-muted-foreground mb-4 italic">"{testimonial.quote}"</p>
+                <p className="text-muted-foreground mb-4 italic">&ldquo;{testimonial.quote}&rdquo;</p>
                 <p className="font-semibold">{testimonial.name}</p>
                 <p className="text-sm text-muted-foreground">{testimonial.role}</p>
               </motion.div>
@@ -312,9 +312,9 @@ export default function LandingPage() {
       <footer className="border-t border-border py-8 px-6 text-center text-sm text-muted-foreground">
         <p>Aroko AI | Powered by IBM Granite</p>
         <div className="flex items-center justify-center gap-6 mt-4">
-          <a href="#" className="hover:text-foreground transition-colors">Privacy</a>
-          <a href="#" className="hover:text-foreground transition-colors">Terms</a>
-          <a href="#" className="hover:text-foreground transition-colors">Contact</a>
+          <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
+          <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
+          <Link href="/help" className="hover:text-foreground transition-colors">Help</Link>
         </div>
       </footer>
     </div>

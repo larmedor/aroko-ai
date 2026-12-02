@@ -170,7 +170,7 @@ function ProjectsContent() {
 
           {isError && !isLoading && (
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-12 text-center text-destructive">
-              Couldn't load your projects. Please try again.
+              Couldn&apos;t load your projects. Please try again.
             </div>
           )}
 

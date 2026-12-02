@@ -195,7 +195,7 @@ export default function DashboardPage() {
           <p className="text-muted-foreground mb-6 max-w-xl mx-auto">
             Check out templates from other creators or browse our gallery of successful campaigns.
           </p>
-          <Button variant="outline">
+          <Button variant="outline" onClick={() => router.push('/templates')}>
             Explore Templates
           </Button>
         </motion.section>

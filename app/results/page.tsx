@@ -6,11 +6,14 @@ import { DashboardLayout } from '@/components/dashboard-layout'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Copy, RotateCcw, Download, Share2, ChevronDown, ChevronUp, Check, ArrowLeft } from 'lucide-react'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { exportContent, type ContentData, type ExportOptions, type ExportFormat } from '@/lib/export/export-utils'
 import { Suspense } from 'react'
+import { useProjectVersion } from '@/lib/ai/generation-hooks'
+import { getSupabaseClient } from '@/lib/supabase/client'
+import { useAuth } from '@/lib/auth/auth-context'
 
 interface GenerationContent {
   creative_brief?: string
@@ -124,32 +127,36 @@ function buildResultCards(content: GenerationContent): ResultCard[] {
 function ResultsContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const { user } = useAuth()
   const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set(['creative-brief']))
   const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [generatedContent, setGeneratedContent] = useState<GenerationContent | null>(null)
-  const [projectName, setProjectName] = useState('Generated Content Package')
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const stored = sessionStorage.getItem('generationResult')
-      const meta = sessionStorage.getItem('generationMeta')
-      if (stored) {
-        try {
-          setGeneratedContent(JSON.parse(stored))
-        } catch {
-          toast.error('Could not load generation results.')
-        }
-      }
-      if (meta) {
-        try {
-          const parsed = JSON.parse(meta)
-          if (parsed.projectName) setProjectName(parsed.projectName)
-        } catch {
-          // ignore
-        }
-      }
+  const [sessionContent] = useState<GenerationContent | null>(() => {
+    if (typeof window === 'undefined') return null
+    const stored = sessionStorage.getItem('generationResult')
+    if (!stored) return null
+    try {
+      return JSON.parse(stored) as GenerationContent
+    } catch {
+      return null
     }
-  }, [])
+  })
+  const [sessionMeta] = useState<{ projectName?: string; versionId?: string }>(() => {
+    if (typeof window === 'undefined') return {}
+    const meta = sessionStorage.getItem('generationMeta')
+    if (!meta) return {}
+    try {
+      return JSON.parse(meta)
+    } catch {
+      return {}
+    }
+  })
+  const projectName = sessionMeta.projectName || 'Generated Content Package'
+  const versionId = sessionMeta.versionId || searchParams.get('versionId')
+  const versionParam = searchParams.get('versionId')
+  const { data: storedVersion } = useProjectVersion(versionId || versionParam)
+
+  const generatedContent =
+    (storedVersion?.content as GenerationContent | undefined) || sessionContent
 
   const toggleCard = (id: string) => {
     setExpandedCards((prev) => {
@@ -173,17 +180,20 @@ function ResultsContent() {
       return
     }
 
-    const requiredKeys: (keyof ContentData)[] = [
-      'creative_brief', 'audience_analysis', 'brand_voice', 'marketing_strategy',
-      'instagram_caption', 'linkedin_post', 'twitter_thread', 'facebook_post',
-      'call_to_action', 'hashtags', 'seo_keywords', 'publishing_recommendations',
-    ]
-
-    const contentData = requiredKeys.reduce((acc, key) => {
-      const val = generatedContent[key]
-      ;(acc as any)[key] = val ?? (key === 'hashtags' || key === 'seo_keywords' ? [] : '')
-      return acc
-    }, {} as ContentData)
+    const contentData: ContentData = {
+      creative_brief: generatedContent.creative_brief || '',
+      audience_analysis: generatedContent.audience_analysis || '',
+      brand_voice: generatedContent.brand_voice || '',
+      marketing_strategy: generatedContent.marketing_strategy || '',
+      instagram_caption: generatedContent.instagram_caption || '',
+      linkedin_post: generatedContent.linkedin_post || '',
+      twitter_thread: generatedContent.twitter_thread || '',
+      facebook_post: generatedContent.facebook_post || '',
+      call_to_action: generatedContent.call_to_action || '',
+      hashtags: generatedContent.hashtags || [],
+      seo_keywords: generatedContent.seo_keywords || [],
+      publishing_recommendations: generatedContent.publishing_recommendations || '',
+    }
 
     const options: ExportOptions = {
       projectName,
@@ -196,6 +206,14 @@ function ResultsContent() {
 
     try {
       exportContent(format, contentData, options)
+      if (user && versionId) {
+        const supabase = getSupabaseClient()
+        void supabase.from('exports').insert({
+          user_id: user.id,
+          version_id: versionId,
+          export_format: format,
+        })
+      }
       toast.success(`Exported as ${format.toUpperCase()}`)
     } catch {
       toast.error('Export failed. Please try again.')

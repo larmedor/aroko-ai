@@ -69,22 +69,17 @@ export default function StudioPage() {
     }
   }, [authLoading, user, router])
 
-  useEffect(() => {
-    if (project) {
-      setIdea(project.idea || '')
-      if (project.industry) setIndustry(project.industry)
-      setTargetAudience(project.target_audience || '')
-      if (project.tone) setTone(project.tone)
-    }
-  }, [project])
-
   const handleGenerate = useCallback(async () => {
+    const effectiveIdea = idea || project?.idea || ''
+    const effectiveIndustry = project?.industry && industry === 'Technology' ? project.industry : industry
+    const effectiveTargetAudience = targetAudience || project?.target_audience || ''
+    const effectiveTone = project?.tone && tone === 'Professional' ? project.tone : tone
     // Validation
-    if (!idea.trim()) {
+    if (!effectiveIdea.trim()) {
       toast.error('Please describe your idea')
       return
     }
-    if (!targetAudience.trim()) {
+    if (!effectiveTargetAudience.trim()) {
       toast.error('Please specify your target audience')
       return
     }
@@ -124,10 +119,10 @@ export default function StudioPage() {
       // Call the actual generate API via the auth-aware mutation
       const result = await generateContent.mutateAsync({
         projectId,
-        idea: idea.trim(),
-        industry,
-        targetAudience: targetAudience.trim(),
-        tone,
+        idea: effectiveIdea.trim(),
+        industry: effectiveIndustry,
+        targetAudience: effectiveTargetAudience.trim(),
+        tone: effectiveTone,
       })
 
       // After completion, show success
@@ -144,12 +139,16 @@ export default function StudioPage() {
       sessionStorage.setItem('generationResult', JSON.stringify(result.content))
       sessionStorage.setItem(
         'generationMeta',
-        JSON.stringify({ projectName: project?.name || idea.trim().slice(0, 60) })
+        JSON.stringify({
+          projectName: project?.name || idea.trim().slice(0, 60),
+          projectId,
+          versionId: result.versionId,
+        })
       )
 
       // Redirect to results page
       setTimeout(() => {
-        router.push('/results')
+        router.push(`/results?versionId=${result.versionId}`)
       }, 1500)
 
     } catch (error) {
@@ -172,7 +171,17 @@ export default function StudioPage() {
         toast.error(message || 'Generation failed. Please try again.')
       }
     }
-  }, [idea, targetAudience, projectId, user, generateContent, router])
+  }, [
+    idea,
+    targetAudience,
+    industry,
+    tone,
+    project,
+    projectId,
+    user,
+    generateContent,
+    router,
+  ])
 
   const handleCopyPrompt = () => {
     navigator.clipboard.writeText(idea)
@@ -237,7 +246,7 @@ export default function StudioPage() {
                       Describe Your Idea
                     </label>
                     <textarea
-                      value={idea}
+                      value={idea || project?.idea || ''}
                       onChange={(e) => setIdea(e.target.value)}
                       placeholder="Explain your product, service, or idea..."
                       className="w-full h-24 px-3 py-2 bg-secondary border border-border rounded text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary"
@@ -251,7 +260,7 @@ export default function StudioPage() {
                       Industry
                     </label>
                     <select
-                      value={industry}
+                      value={project?.industry && industry === 'Technology' ? project.industry : industry}
                       onChange={(e) => setIndustry(e.target.value)}
                       className="w-full px-3 py-2 bg-secondary border border-border rounded text-foreground focus:outline-none focus:border-primary"
                       disabled={isGenerating}
@@ -273,7 +282,7 @@ export default function StudioPage() {
                       Target Audience
                     </label>
                     <Input
-                      value={targetAudience}
+                      value={targetAudience || project?.target_audience || ''}
                       onChange={(e) => setTargetAudience(e.target.value)}
                       placeholder="e.g., Small business owners"
                       disabled={isGenerating}
@@ -286,7 +295,7 @@ export default function StudioPage() {
                       Brand Tone
                     </label>
                     <select
-                      value={tone}
+                      value={project?.tone && tone === 'Professional' ? project.tone : tone}
                       onChange={(e) => setTone(e.target.value)}
                       className="w-full px-3 py-2 bg-secondary border border-border rounded text-foreground focus:outline-none focus:border-primary"
                       disabled={isGenerating}
@@ -303,7 +312,12 @@ export default function StudioPage() {
                   {/* Generate Button */}
                   <Button
                     onClick={handleGenerate}
-                    disabled={isGenerating || !idea.trim() || !targetAudience.trim() || !projectId}
+                    disabled={
+                      isGenerating ||
+                      !(idea || project?.idea || '').trim() ||
+                      !(targetAudience || project?.target_audience || '').trim() ||
+                      !projectId
+                    }
                     size="lg"
                     className="w-full gap-2"
                   >

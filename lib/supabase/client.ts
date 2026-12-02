@@ -2,6 +2,7 @@
 
 import { createBrowserClient } from '@supabase/ssr'
 import type { Database } from './database.types'
+import { getSupabasePublishableKey, getSupabaseUrl } from './env'
 
 let client: ReturnType<typeof createBrowserClient<Database>> | null = null
 
@@ -11,15 +12,15 @@ export const createClient = () => {
 
   // Only create client in browser environment
   if (typeof window === 'undefined') {
-    return null as any
+    return null
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  const url = getSupabaseUrl()
+  const key = getSupabasePublishableKey()
 
   if (!url || !key) {
     console.warn('Supabase URL or anon key not available')
-    return null as any
+    return null
   }
 
   client = createBrowserClient<Database>(url, key)
@@ -40,7 +41,7 @@ export const getSupabaseClient = () => {
   const supabase = createClient()
   if (!supabase) {
     throw new Error(
-      'Supabase client failed to initialize. Check that NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set.'
+      'Supabase client failed to initialize. Check NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY).'
     )
   }
   return supabase

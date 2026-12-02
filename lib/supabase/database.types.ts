@@ -23,7 +23,12 @@ export type Database = {
           full_name?: string | null
           avatar_url?: string | null
           plan?: string
-          notification_preferences?: Record<string, boolean>
+          notification_preferences?: {
+            generation_complete: boolean
+            weekly_summary: boolean
+            new_features: boolean
+            marketing_emails: boolean
+          }
           created_at?: string
           updated_at?: string
         }
@@ -33,7 +38,12 @@ export type Database = {
           full_name?: string | null
           avatar_url?: string | null
           plan?: string
-          notification_preferences?: Record<string, boolean>
+          notification_preferences?: {
+            generation_complete: boolean
+            weekly_summary: boolean
+            new_features: boolean
+            marketing_emails: boolean
+          }
           created_at?: string
           updated_at?: string
         }
@@ -228,7 +238,18 @@ export type Database = {
       }
     }
     Views: {}
-    Functions: {}
+    Functions: {
+      allocate_project_version: {
+        Args: {
+          p_project_id: string
+          p_user_id: string
+        }
+        Returns: Array<{
+          id: string
+          version_number: number
+        }>
+      }
+    }
     Enums: {}
   }
 }

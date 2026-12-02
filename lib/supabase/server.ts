@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
+import { getSupabaseUrl } from './env'
 
 /**
  * Service-role Supabase client for use in server-side API routes only.
@@ -8,7 +9,7 @@ import type { Database } from './database.types'
  * trusting any user-scoped data passed in.
  */
 export function getServiceRoleClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const url = getSupabaseUrl()
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
 
   if (!url || !key) {

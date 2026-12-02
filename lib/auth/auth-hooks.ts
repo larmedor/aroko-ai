@@ -105,7 +105,16 @@ export function useUpdateProfile() {
       updates,
     }: {
       userId: string
-      updates: Record<string, any>
+      updates: {
+        full_name?: string
+        avatar_url?: string
+        notification_preferences?: {
+          generation_complete: boolean
+          weekly_summary: boolean
+          new_features: boolean
+          marketing_emails: boolean
+        }
+      }
     }) => {
       const supabase = getSupabaseClient()
       const { data, error } = await supabase

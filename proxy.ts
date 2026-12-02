@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { getSupabasePublishableKey, getSupabaseUrl } from '@/lib/supabase/env'
 
 // Routes that require authentication
 const protectedRoutes = ['/studio', '/projects', '/results', '/history', '/settings', '/exports', '/templates', '/help', '/dashboard']
@@ -7,11 +8,11 @@ const protectedRoutes = ['/studio', '/projects', '/results', '/history', '/setti
 // Routes that should redirect to dashboard if already logged in
 const authRoutes = ['/login', '/signup']
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  const supabaseUrl = getSupabaseUrl()
+  const supabaseAnonKey = getSupabasePublishableKey()
 
   // If Supabase isn't configured, don't block navigation on it - let the
   // client-side AuthProvider/page guards handle the unconfigured state.

@@ -309,7 +309,7 @@ aroko-ai/
 
 ### Prerequisites
 
-- Node.js 18 or later
+- Node.js 20.9 or later
 - A [Supabase](https://supabase.com) project (free tier is sufficient)
 - An IBM Cloud account with [watsonx.ai](https://www.ibm.com/watsonx) access, **or** a [Google Gemini](https://ai.google.dev) API key (both are optional — the app includes a mock fallback)
 
@@ -343,6 +343,8 @@ In your Supabase project dashboard, open the **SQL Editor** and run the migratio
 ```
 supabase/migrations/001_create_core_tables.sql
 supabase/migrations/002_auto_create_user_profile.sql
+supabase/migrations/003_settings_support.sql
+supabase/migrations/004_constraints_and_versioning.sql
 ```
 
 ### 5. Start the development server
@@ -374,7 +376,10 @@ npm run start
 # Your Supabase project URL
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 
-# Supabase anonymous (public) key — safe to expose in the browser
+# Preferred: Supabase publishable (public) key — safe to expose in the browser
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+
+# Legacy alternative: Supabase anonymous key
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 
 # Supabase service role key — server-side only, never expose to the client

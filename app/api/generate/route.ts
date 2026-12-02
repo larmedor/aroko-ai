@@ -9,6 +9,28 @@ interface GenerateRequest {
   tone: string
 }
 
+const MAX_FIELD_LENGTH = 5000
+
+function validateGenerateRequest(data: GenerateRequest) {
+  const fields: Array<[keyof GenerateRequest, number]> = [
+    ['projectId', 64],
+    ['idea', MAX_FIELD_LENGTH],
+    ['industry', 100],
+    ['targetAudience', 500],
+    ['tone', 100],
+  ]
+
+  for (const [field, maxLength] of fields) {
+    const value = data[field]
+    if (typeof value !== 'string' || value.trim().length === 0) {
+      throw new Error(`Missing required field: ${field}`)
+    }
+    if (value.length > maxLength) {
+      throw new Error(`${field} exceeds the maximum allowed length`)
+    }
+  }
+}
+
 const EXPECTED_KEYS = [
   'creative_brief',
   'audience_analysis',
@@ -56,13 +78,26 @@ Return ONLY the JSON, nothing else. Start with { and end with }`
 // WATSONX_URL / WATSONX_MODEL_ID. When these aren't set, generation falls
 // back to deterministic mock content so local/dev work still functions.
 let cachedIamToken: { token: string; expiresAt: number } | null = null
+const generationRequests = new Map<string, { count: number; resetAt: number }>()
+
+function isGenerationRateLimited(userId: string): boolean {
+  const now = Date.now()
+  const current = generationRequests.get(userId)
+  if (!current || current.resetAt <= now) {
+    generationRequests.set(userId, { count: 1, resetAt: now + 60_000 })
+    return false
+  }
+  if (current.count >= 10) return true
+  current.count += 1
+  return false
+}
 
 async function getWatsonxIamToken(apiKey: string): Promise<string> {
   if (cachedIamToken && cachedIamToken.expiresAt > Date.now() + 30_000) {
     return cachedIamToken.token
   }
 
-  const response = await fetch('https://iam.cloud.ibm.com/identity/token', {
+  const response = await fetchWithTimeout('https://iam.cloud.ibm.com/identity/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -100,11 +135,30 @@ function extractJson(rawText: string): Record<string, any> {
   return parsed
 }
 
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit,
+  timeoutMs = 60_000
+): Promise<Response> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(input, { ...init, signal: controller.signal })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error('AI provider request timed out')
+    }
+    throw error
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 async function generateWithGemini(prompt: string): Promise<{ content: Record<string, any>; tokens: number }> {
   const apiKey = process.env.GEMINI_API_KEY!
-const modelId = process.env.GEMINI_MODEL || 'gemini-3.6-flash'
+  const modelId = process.env.GEMINI_MODEL || 'gemini-1.5-flash'
 
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`,
     {
       method: 'POST',
@@ -148,7 +202,7 @@ async function generateWithGranite(prompt: string): Promise<{ content: Record<st
 
   const iamToken = await getWatsonxIamToken(apiKey)
 
-  const response = await fetch(`${baseUrl}/ml/v1/text/generation?version=2024-05-01`, {
+  const response = await fetchWithTimeout(`${baseUrl}/ml/v1/text/generation?version=2024-05-01`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -209,11 +263,17 @@ async function generateContent(params: GenerateRequest) {
     }
   }
 
-  // No AI provider configured - fall back to mock content so the app still
-  // works end-to-end without any AI credentials.
-  console.warn(
-    'No AI provider configured (GEMINI_API_KEY or WATSONX_API_KEY/WATSONX_PROJECT_ID) - returning mock generated content.'
-  )
+  // Mock generation is for local development only. It must never silently
+  // masquerade as a successful production AI generation.
+  const allowMock =
+    process.env.ALLOW_MOCK_AI === 'true' ||
+    process.env.NODE_ENV !== 'production'
+
+  if (!allowMock) {
+    throw new Error('No AI provider is configured')
+  }
+
+  console.warn('AI provider not configured - returning deterministic mock content.')
 
   // Simulate AI processing delay
   await new Promise((resolve) => setTimeout(resolve, 2000))
@@ -244,12 +304,18 @@ async function generateContent(params: GenerateRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const data: GenerateRequest = await request.json()
+    let data: GenerateRequest
+    try {
+      data = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 })
+    }
 
-    // Validate required fields
-    if (!data.projectId || !data.idea) {
+    try {
+      validateGenerateRequest(data)
+    } catch (error) {
       return NextResponse.json(
-        { error: 'Missing required fields' },
+        { error: error instanceof Error ? error.message : 'Invalid request' },
         { status: 400 }
       )
     }
@@ -282,31 +348,66 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (isGenerationRateLimited(user.id)) {
+      return NextResponse.json(
+        { error: 'Too many generation requests. Please try again shortly.' },
+        { status: 429 }
+      )
+    }
+
+    const { data: ownedProject, error: projectError } = await supabase
+      .from('projects')
+      .select('id')
+      .eq('id', data.projectId)
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    if (projectError) {
+      console.error('Project ownership lookup failed:', projectError)
+      return NextResponse.json({ error: 'Unable to verify project' }, { status: 500 })
+    }
+
+    if (!ownedProject) {
+      return NextResponse.json(
+        { error: 'Project not found or you do not have access to it' },
+        { status: 404 }
+      )
+    }
+
+    await supabase
+      .from('projects')
+      .update({ status: 'generating' })
+      .eq('id', data.projectId)
+      .eq('user_id', user.id)
+
     // Generate content
     const { content, tokens, generationTimeMs } = await generateContent(data)
+    const { data: reservedVersions, error: reserveError } = await supabase
+      .rpc('allocate_project_version', {
+        p_project_id: data.projectId,
+        p_user_id: user.id,
+      })
 
-    // Get current version count
-    const { count } = await supabase
-      .from('project_versions')
-      .select('*', { count: 'exact' })
-      .eq('project_id', data.projectId)
+    if (reserveError || !reservedVersions?.[0]) {
+      throw new Error('Unable to allocate a project version')
+    }
 
-    const versionNumber = (count || 0) + 1
+    const reservedVersion = reservedVersions[0]
+    const versionNumber = reservedVersion.version_number
 
-    // Create project version
     const { data: version, error: versionError } = await supabase
       .from('project_versions')
-      .insert({
-        project_id: data.projectId,
-        version_number: versionNumber,
+      .update({
         content,
         generation_tokens: tokens,
         generation_time_ms: generationTimeMs,
       })
+      .eq('id', reservedVersion.id)
+      .eq('project_id', data.projectId)
       .select()
       .single()
 
-    if (versionError) throw versionError
+    if (versionError || !version) throw versionError || new Error('Unable to save project version')
 
     // Log generation history (including prompt_used for the history page)
     const { error: historyError } = await supabase
@@ -323,6 +424,12 @@ export async function POST(request: NextRequest) {
 
     if (historyError) console.error('Failed to log generation history:', historyError)
 
+    await supabase
+      .from('projects')
+      .update({ status: 'completed' })
+      .eq('id', data.projectId)
+      .eq('user_id', user.id)
+
     return NextResponse.json({
       success: true,
       versionId: version.id,
@@ -335,10 +442,16 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error('Generation error:', error)
+    const safeMessage =
+      error instanceof Error &&
+      ['Missing required field', 'exceeds the maximum', 'No AI provider', 'timed out'].some(
+        (message) => error.message.includes(message)
+      )
+        ? error.message
+        : 'Generation failed'
+
     return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : 'Generation failed',
-      },
+      { error: safeMessage },
       { status: 500 }
     )
   }

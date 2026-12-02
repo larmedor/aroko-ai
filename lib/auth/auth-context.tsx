@@ -14,27 +14,26 @@ interface AuthContextType {
 export const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const supabase = createClient()
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => Boolean(supabase))
   const [error, setError] = useState<string | null>(null)
-
-  const supabase = createClient()
 
   useEffect(() => {
     if (!supabase) {
-      setLoading(false)
       return
     }
 
     let mounted = true
+    const sessionClient = supabase
 
     async function getSession() {
       try {
         const {
           data: { session },
           error,
-        } = await supabase.auth.getSession()
+        } = await sessionClient.auth.getSession()
 
         if (error) throw error
 
@@ -55,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event: string, session: Session | null) => {
+    } = sessionClient.auth.onAuthStateChange((_event: string, session: Session | null) => {
       if (mounted) {
         setSession(session)
         setUser(session?.user || null)
