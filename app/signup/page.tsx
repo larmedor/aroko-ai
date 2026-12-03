@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
-import { useSignup } from '@/lib/auth/auth-hooks'
+import { useGoogleSignIn, useSignup } from '@/lib/auth/auth-hooks'
 import { useAuth } from '@/lib/auth/auth-context'
 import { toast } from 'sonner'
 
@@ -24,6 +24,7 @@ export default function SignupPage() {
   const router = useRouter()
   const { user } = useAuth()
   const signupMutation = useSignup()
+  const googleSignInMutation = useGoogleSignIn()
 
   useEffect(() => {
     if (user) {
@@ -64,6 +65,19 @@ export default function SignupPage() {
       router.push('/login')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to create account')
+    }
+  }
+
+  const handleGoogleSignIn = async () => {
+    if (!termsAccepted) {
+      toast.error('Please accept the terms and conditions')
+      return
+    }
+
+    try {
+      await googleSignInMutation.mutateAsync()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to sign up with Google')
     }
   }
 
@@ -178,6 +192,26 @@ export default function SignupPage() {
             <ArrowRight className="h-4 w-4" />
           </Button>
         </form>
+
+        <div className="relative my-6">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-border" />
+          </div>
+          <div className="relative flex justify-center">
+            <span className="bg-background px-3 text-sm text-muted-foreground">or</span>
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          onClick={handleGoogleSignIn}
+          disabled={googleSignInMutation.isPending || signupMutation.isPending}
+        >
+          Continue with Google
+        </Button>
 
         {/* Login Link */}
         <p className="text-center text-sm text-muted-foreground mt-8">

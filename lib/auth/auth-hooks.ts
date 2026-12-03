@@ -35,6 +35,7 @@ export function useSignup() {
           data: {
             full_name,
           },
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
         },
       })
 
@@ -45,6 +46,23 @@ export function useSignup() {
       // as soon as this signUp() call creates the underlying auth.users
       // row - no client-side insert needed here.
 
+      return data
+    },
+  })
+}
+
+export function useGoogleSignIn() {
+  return useMutation({
+    mutationFn: async () => {
+      const supabase = getSupabaseClient()
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+        },
+      })
+
+      if (error) throw error
       return data
     },
   })

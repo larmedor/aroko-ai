@@ -4,13 +4,13 @@ export const dynamic = 'force-dynamic'
 
 import { Suspense } from 'react'
 import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
-import { useLogin } from '@/lib/auth/auth-hooks'
+import { useGoogleSignIn, useLogin } from '@/lib/auth/auth-hooks'
 import { useAuth } from '@/lib/auth/auth-context'
 import { toast } from 'sonner'
 
@@ -18,14 +18,23 @@ function LoginContent() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const authError = searchParams.get('authError')
   const { user } = useAuth()
   const loginMutation = useLogin()
+  const googleSignInMutation = useGoogleSignIn()
 
   useEffect(() => {
     if (user) {
       router.push('/dashboard')
     }
   }, [user, router])
+
+  useEffect(() => {
+    if (authError === 'callback') {
+      toast.error('Sign-in could not be completed. Please try again.')
+    }
+  }, [authError])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -35,6 +44,14 @@ function LoginContent() {
       router.push('/dashboard')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to sign in')
+    }
+  }
+
+  const handleGoogleSignIn = async () => {
+    try {
+      await googleSignInMutation.mutateAsync()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to sign in with Google')
     }
   }
 
@@ -110,6 +127,26 @@ function LoginContent() {
             <ArrowRight className="h-4 w-4" />
           </Button>
         </form>
+
+        <div className="relative my-6">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-border" />
+          </div>
+          <div className="relative flex justify-center">
+            <span className="bg-background px-3 text-sm text-muted-foreground">or</span>
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          onClick={handleGoogleSignIn}
+          disabled={googleSignInMutation.isPending || loginMutation.isPending}
+        >
+          Continue with Google
+        </Button>
 
         {/* Sign Up Link */}
         <p className="text-center text-sm text-muted-foreground mt-8">
